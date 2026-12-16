@@ -45,3 +45,4 @@ rules.ninja
 data/users.txt
 build.ninja
 data/rest.db
+.DS_Store
