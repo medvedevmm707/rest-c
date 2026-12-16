@@ -92,15 +92,6 @@ inline std::vector<std::string> db_row(const std::string& sql,
 // ---------------------------------------------------------------------------
 // Запись в системный лог.
 // ---------------------------------------------------------------------------
-inline void write_log(const std::string& status, const std::string& msg) {
-    db_run("INSERT INTO logs (datetime,status,message) VALUES (?,?,?);", {now_iso(), status, msg});
-}
-
-// ---------------------------------------------------------------------------
-// Время: вычисляем в C++, не доверяем SQLite-функциям datetime().
-//
-// Формат "YYYY-MM-DD HH:MM:SS" — лексикографически сравним, что удобно.
-// ---------------------------------------------------------------------------
 inline std::string now_iso() {
     std::time_t t = std::time(nullptr);
     std::tm tm_buf{};
@@ -114,6 +105,15 @@ inline std::string now_iso() {
     return std::string(buf);
 }
 
+inline void write_log(const std::string& status, const std::string& msg) {
+    db_run("INSERT INTO logs (datetime,status,message) VALUES (?,?,?);", {now_iso(), status, msg});
+}
+
+// ---------------------------------------------------------------------------
+// Время: вычисляем в C++, не доверяем SQLite-функциям datetime().
+//
+// Формат "YYYY-MM-DD HH:MM:SS" — лексикографически сравним, что удобно.
+// ---------------------------------------------------------------------------
 inline std::string future_iso(int seconds) {
     std::time_t t = std::time(nullptr) + seconds;
     std::tm tm_buf{};
