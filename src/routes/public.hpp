@@ -1,11 +1,6 @@
 #pragma once
 // ============================================================================
 // Публичные и административные эндпоинты.
-//
-//   1. GET /api/v1.1/counters        — счётчики (без авторизации)
-//   2. GET /api/v1.1/history         — публичная история (без авторизации)
-//   3. GET /api/v1.1/admin/stats     — логи (только admin/owner)
-//   4. GET /api/v1.1/admin/run-tests — самотестирование (только admin/owner)
 // ============================================================================
 
 #include <string>
@@ -36,8 +31,9 @@ namespace Public {
             JObj o;
             o.int_("total_accounts",          count("SELECT COUNT(*) FROM users;"));
             o.int_("successful_calculations", count("SELECT COUNT(*) FROM works;"));
+            // [FIX] считаем ошибки валидации по таблице logs
             o.int_("failed_validations",
-                   count("SELECT COUNT(*) FROM works WHERE result_json LIKE '%error%';"));
+                   count("SELECT COUNT(*) FROM logs WHERE status='VALIDATION';"));
             res.set_content(o.str(), "application/json");
         });
 
@@ -45,7 +41,7 @@ namespace Public {
         svr.Get("/api/v1.1/history", [](const Request& req, Response& res) {
             int limit = MAX_HISTORY_LIMIT;
             if (req.has_param("limit")) {
-                try { limit = min(stoi(req.get_param_value("limit")), limit); }
+                try { limit = max(1, min(stoi(req.get_param_value("limit")), limit)); }
                 catch (...) {}
             }
 
@@ -68,10 +64,8 @@ namespace Public {
         // ─── 3. Логи (только admin/owner) ───────────────────────────────────
         svr.Get("/api/v1.1/admin/stats", [](const Request& req, Response& res) {
             string role, name;
-            if (!Auth::auth(req, role, name) || !Auth::admin(role)) {
-                res.status = 403;
-                return;
-            }
+            if (!Auth::auth(req, role, name)) { res.status = 401; return; } // [FIX] 401 без токена
+            if (!Auth::admin(role))           { res.status = 403; return; }
 
             JArr arr;
             for (auto& r : db_all(

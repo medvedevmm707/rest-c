@@ -11,7 +11,6 @@
 #include "src/modules/example/stats.hpp"
 #include "src/modules/individual/task.hpp"
 
-
 #include <iostream>
 #include <exception>
 
@@ -36,6 +35,7 @@ int main() {
 
     // ---- 5. Единый формат ошибок ----
     svr.set_error_handler([](const httplib::Request& req, httplib::Response& res) {
+        if (!res.body.empty()) return; // [FIX] сохраняем тело ошибки, если оно уже задано
         JObj o;
         o.int_("status", res.status);
         o.str("error", "Request failed");
@@ -65,9 +65,9 @@ int main() {
         return httplib::Server::HandlerResponse::Unhandled;
     });
 
-   svr.Options(R"(.*)", [](const httplib::Request&, httplib::Response& res) {
+    svr.Options(R"(.*)", [](const httplib::Request&, httplib::Response& res) {
         res.status = 204;
-    });    
+    });
 
     // ---- 8. Healthcheck ----
     svr.Get("/health", [](const httplib::Request&, httplib::Response& res) {
@@ -79,8 +79,8 @@ int main() {
     // ---- 9. Роуты ----
     Auth::init_routes(svr);
     Public::init_routes(svr);
-    Example::init_routes(svr);      
-    Individual::init_routes(svr);    
+    Example::init_routes(svr);
+    Individual::init_routes(svr);
 
     // ---- 10. Старт ----
     std::cout << "=============================================" << std::endl;

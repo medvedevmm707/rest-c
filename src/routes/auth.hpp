@@ -1,16 +1,6 @@
 #pragma once
 // ============================================================================
 // Модуль авторизации и RBAC.
-//
-// 8 эндпоинтов:
-//   1. POST   /api/v1.1/auth/register
-//   2. POST   /api/v1.1/auth/login
-//   3. GET    /api/v1.1/auth/profile
-//   4. POST   /api/v1.1/auth/refresh
-//   5. GET    /api/v1.1/auth/users          (admin/owner)
-//   6. PUT    /api/v1.1/auth/users/password
-//   7. DELETE /api/v1.1/auth/users          (admin/owner)
-//   8. POST   /api/v1.1/auth/logout
 // ============================================================================
 
 #include <string>
@@ -28,7 +18,6 @@ namespace Auth {
     using Request  = httplib::Request;
     using Response = httplib::Response;
 
-    // Достать строковое поле из плоского JSON.
     inline string jget(const string& body, const string& key) {
         auto p = body.find("\"" + key + "\"");
         if (p == string::npos) return "";
@@ -38,7 +27,6 @@ namespace Auth {
         return e == string::npos ? "" : body.substr(p + 1, e - p - 1);
     }
 
-    // Проверка токена. Возвращает id или 0. Заполняет role и name.
     inline int auth(const Request& req, string& role, string& name) {
         string h = req.get_header_value("Authorization");
         if (h.rfind("Bearer ", 0) != 0) return 0;
@@ -50,7 +38,7 @@ namespace Auth {
             {h.substr(7)});
 
         if (r.size() < 4) return 0;
-        if (r[3] <= now_iso()) return 0;   // просрочено
+        if (r[3] <= now_iso()) return 0;
 
         role = r[1];
         name = r[2];
@@ -59,6 +47,16 @@ namespace Auth {
 
     inline bool admin(const string& r) {
         return r == "admin" || r == "owner";
+    }
+
+    // [FIX] Проверка прав управления учётной записью по ТЗ (п. 3.4)
+    inline bool can_manage(const string& actor_role, const string& actor_name,
+                           const string& target_role, const string& target_name) {
+        if (actor_role == "owner") return true;
+        if (actor_role == "admin") {
+            return actor_name == target_name || target_role == "user";
+        }
+        return actor_name == target_name;
     }
 
     inline void init_routes(Server& svr) {
@@ -115,7 +113,6 @@ namespace Auth {
                 "SELECT expires_at FROM sessions WHERE token=?;",
                 {req.get_header_value("Authorization").substr(7)});
 
-            // Считаем TTL в C++.
             long long ttl = 0;
             if (!r.empty() && !r[0].empty()) {
                 std::tm tm_buf{};
@@ -153,7 +150,8 @@ namespace Auth {
         // ─── 5. Список пользователей (admin/owner) ──────────────────────────
         svr.Get("/api/v1.1/auth/users", [](const Request& req, Response& res) {
             string role, name;
-            if (!auth(req, role, name) || !admin(role)) { res.status = 403; return; }
+            if (!auth(req, role, name)) { res.status = 401; return; } // [FIX] 401 без токена
+            if (!admin(role))           { res.status = 403; return; } // [FIX] 403 для user
 
             JArr arr;
             for (auto& r : db_all("SELECT id,username,role FROM users;")) {
@@ -176,44 +174,50 @@ namespace Auth {
             string np = jget(req.body, "new_password");
 
             JObj o;
-            if (target != name && !admin(role)) {
-                res.status = 403; o.str("error", "Forbidden");
+            auto urow = db_row("SELECT role FROM users WHERE username=?;", {target});
+            if (urow.empty()) { // [FIX] 404 если пользователь не найден
+                res.status = 404;
+                o.str("error", "User not found");
+            } else if (!can_manage(role, name, urow[0], target)) { // [FIX] проверка прав RBAC
+                res.status = 403;
+                o.str("error", "Forbidden");
             } else if (np.size() < 4) {
-                res.status = 400; o.str("error", "Password too short");
+                res.status = 400;
+                o.str("error", "Password too short");
             } else if (db_run("UPDATE users SET password=? WHERE username=?;",
                               {hash_password(np), target})) {
                 write_log("SUCCESS", "Password changed: " + target);
                 o.str("status", "Password updated");
             } else {
-                res.status = 500; o.str("error", "DB error");
+                res.status = 500;
+                o.str("error", "DB error");
             }
             res.set_content(o.str(), "application/json");
         });
 
         // ─── 7. Удаление пользователя (admin/owner) ─────────────────────────
-                // ─── 7. Удаление пользователя (admin/owner) ─────────────────────────
         svr.Delete("/api/v1.1/auth/users", [](const Request& req, Response& res) {
             string role, name;
-            if (!auth(req, role, name) || !admin(role)) { res.status = 403; return; }
+            if (!auth(req, role, name)) { res.status = 401; return; } // [FIX] 401 без токена
+            if (!admin(role))           { res.status = 403; return; }
 
             string target = jget(req.body, "username");
 
             JObj o;
-            // Защита от удаления владельца и пустого имени.
+            auto urow = db_row("SELECT role FROM users WHERE username=?;", {target});
             if (target.empty() || target == "owner1") {
                 res.status = 400;
                 o.str("error", "Invalid target");
-            }
-            // Проверяем, что пользователь существует, ДО удаления.
-            else if (db_row("SELECT id FROM users WHERE username=?;", {target}).empty()) {
+            } else if (urow.empty()) {
                 res.status = 404;
                 o.str("error", "User not found");
-            }
-            else if (db_run("DELETE FROM users WHERE username=?;", {target})) {
+            } else if (role == "admin" && urow[0] != "user") { // [FIX] admin удаляет только user
+                res.status = 403;
+                o.str("error", "Forbidden: admin can delete only users");
+            } else if (db_run("DELETE FROM users WHERE username=?;", {target})) {
                 write_log("SUCCESS", "User deleted: " + target);
                 o.str("status", "User deleted");
-            }
-            else {
+            } else {
                 res.status = 500;
                 o.str("error", "DB error");
             }
