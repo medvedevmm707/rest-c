@@ -42,16 +42,16 @@ namespace Individual {
 
         Output ex1 = calculate(parse(body("12", "true", "true", "true", "false")));
         Output ex2 = calculate(parse(body("8",  "true", "false", "true", "true")));
-        Output lo4 = calculate(parse(body("4",  "true", "true", "true", "true")));
+        Output lo4 = calculate(parse(body("4",  "true", "false", "false", "false")));
         Output hi64 = calculate(parse(body("64", "true", "true", "true", "true")));
         Output only_dig = calculate(parse(body("10", "false", "false", "true", "false")));
 
-        bool has_upper = any_of(ex1.password.begin(), ex1.password.end(), ::isupper);
-        bool has_lower = any_of(ex1.password.begin(), ex1.password.end(), ::islower);
-        bool has_digit = any_of(ex1.password.begin(), ex1.password.end(), ::isdigit);
+        bool has_upper = any_of(ex1.password.begin(), ex1.password.end(), [](unsigned char c) { return std::isupper(c); });
+        bool has_lower = any_of(ex1.password.begin(), ex1.password.end(), [](unsigned char c) { return std::islower(c); });
+        bool has_digit = any_of(ex1.password.begin(), ex1.password.end(), [](unsigned char c) { return std::isdigit(c); });
         bool no_spec   = none_of(ex1.password.begin(), ex1.password.end(),
                                  [](char c) { return CHARS_SPECIAL.find(c) != string::npos; });
-        bool all_digits = all_of(only_dig.password.begin(), only_dig.password.end(), ::isdigit);
+        bool all_digits = all_of(only_dig.password.begin(), only_dig.password.end(), [](unsigned char c) { return std::isdigit(c); });
 
         Output r1 = calculate(parse(body("16", "true", "true", "true", "true")));
         Output r2 = calculate(parse(body("16", "true", "true", "true", "true")));

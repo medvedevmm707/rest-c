@@ -94,10 +94,12 @@ namespace TaskVariant {
         }
 
         // 3. Криптографическое перемешивание Фишера — Йетса
-        for (size_t i = result.size() - 1; i > 0; --i) {
-            std::uniform_int_distribution<size_t> swap_dist(0, i);
-            size_t j = swap_dist(rd);
-            std::swap(result[i], result[j]);
+        if (result.size() > 1) {
+            for (size_t i = result.size() - 1; i > 0; --i) {
+                std::uniform_int_distribution<size_t> swap_dist(0, i);
+                size_t j = swap_dist(rd);
+                std::swap(result[i], result[j]);
+            }
         }
 
         out.password      = result;
