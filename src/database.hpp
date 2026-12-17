@@ -149,7 +149,10 @@ inline bool init_database() {
         "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
         "  username TEXT UNIQUE,"
         "  password TEXT,"
-        "  role TEXT DEFAULT 'user');"
+        "  role TEXT DEFAULT 'user'),"
+	"  email TEXT DEFAULT '',"
+     	"  full_name TEXT DEFAULT '',"
+     	"  created_at TEXT DEFAULT '');"
         "CREATE TABLE IF NOT EXISTS sessions ("
         "  token TEXT PRIMARY KEY,"
         "  user_id INTEGER,"
@@ -166,6 +169,10 @@ inline bool init_database() {
         "  status TEXT,"
         "  message TEXT);",
         nullptr, nullptr, nullptr);
+
+    sqlite3_exec(db, "ALTER TABLE users ADD COLUMN email TEXT DEFAULT '';", nullptr, nullptr, nullptr);
+    sqlite3_exec(db, "ALTER TABLE users ADD COLUMN full_name TEXT DEFAULT '';", nullptr, nullptr, nullptr);
+    sqlite3_exec(db, "ALTER TABLE users ADD COLUMN created_at TEXT DEFAULT '';", nullptr, nullptr, nullptr);
 
     const char* seeds[][3] = {
         {"owner1", "owner1", "owner"},

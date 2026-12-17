@@ -65,6 +65,9 @@ namespace Auth {
         svr.Post("/api/v1.1/auth/register", [](const Request& req, Response& res) {
             string u = jget(req.body, "username");
             string p = jget(req.body, "password");
+	    string email = jget(req.body, "email");
+            string full_name = jget(req.body, "full_name");
+            string created_at = now_iso();
 
             JObj o;
             if (u.empty() || p.size() < 4) {
@@ -154,14 +157,18 @@ namespace Auth {
             if (!admin(role))           { res.status = 403; return; } // [FIX] 403 для user
 
             JArr arr;
-            for (auto& r : db_all("SELECT id,username,role FROM users;")) {
+            for (auto& r : db_all("SELECT id,username,role,email,full_name,created_at FROM users;")) {
                 JObj o;
                 o.int_("id", stoll(r[0]));
                 o.str("username", r[1]);
                 o.str("role", r[2]);
+                o.str("email", r[3]);
+                o.str("full_name", r[4]);
+                o.str("created_at", r[5]);
                 arr.add(o.str());
             }
             res.set_content(arr.str(), "application/json");
+
         });
 
         // ─── 6. Смена пароля ────────────────────────────────────────────────
